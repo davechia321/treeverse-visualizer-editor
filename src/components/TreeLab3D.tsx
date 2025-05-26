@@ -1,5 +1,6 @@
 import React, { useRef, useEffect, useState, useCallback } from 'react';
 import * as THREE from 'three';
+import { OrbitControls } from 'three-stdlib';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -35,6 +36,7 @@ const TreeLab3D: React.FC = () => {
   const sceneRef = useRef<THREE.Scene>();
   const rendererRef = useRef<THREE.WebGLRenderer>();
   const cameraRef = useRef<THREE.PerspectiveCamera>();
+  const controlsRef = useRef<OrbitControls>();
   const raycasterRef = useRef<THREE.Raycaster>();
   const mouseRef = useRef<THREE.Vector2>();
   
@@ -136,6 +138,7 @@ const TreeLab3D: React.FC = () => {
       1000
     );
     camera.position.set(0, 5, 10);
+    camera.lookAt(0, 0, 0);
     cameraRef.current = camera;
 
     // Renderer setup
@@ -145,6 +148,16 @@ const TreeLab3D: React.FC = () => {
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     rendererRef.current = renderer;
     mountRef.current.appendChild(renderer.domElement);
+
+    // OrbitControls setup
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.05;
+    controls.screenSpacePanning = false;
+    controls.minDistance = 3;
+    controls.maxDistance = 50;
+    controls.maxPolarAngle = Math.PI;
+    controlsRef.current = controls;
 
     // Lighting
     const ambientLight = new THREE.AmbientLight(0x404040, 0.6);
@@ -164,6 +177,7 @@ const TreeLab3D: React.FC = () => {
     // Animation loop
     const animate = () => {
       requestAnimationFrame(animate);
+      controls.update(); // Update controls for damping
       renderer.render(scene, camera);
     };
     animate();
@@ -171,8 +185,19 @@ const TreeLab3D: React.FC = () => {
     // Initialize default tree
     initializeDefaultTree();
 
+    // Handle window resize
+    const handleResize = () => {
+      if (!mountRef.current) return;
+      camera.aspect = mountRef.current.clientWidth / mountRef.current.clientHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(mountRef.current.clientWidth, mountRef.current.clientHeight);
+    };
+    window.addEventListener('resize', handleResize);
+
     // Cleanup
     return () => {
+      window.removeEventListener('resize', handleResize);
+      controls.dispose();
       if (mountRef.current && renderer.domElement) {
         mountRef.current.removeChild(renderer.domElement);
       }
@@ -328,9 +353,9 @@ const TreeLab3D: React.FC = () => {
     });
   }, [nodes, createNodeMesh, createConnection]);
 
-  // Handle mouse events with improved raycasting
+  // Handle mouse events with improved controls integration
   const handleCanvasMouseDown = useCallback((event: MouseEvent) => {
-    if (!cameraRef.current || !raycasterRef.current || !mouseRef.current || !rendererRef.current) return;
+    if (!cameraRef.current || !raycasterRef.current || !mouseRef.current || !rendererRef.current || !controlsRef.current) return;
 
     const rect = rendererRef.current.domElement.getBoundingClientRect();
     mouseRef.current.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
@@ -354,6 +379,9 @@ const TreeLab3D: React.FC = () => {
       const nodeId = intersects[0].object.userData.nodeId;
       console.log('Node clicked:', nodeId, 'isConnecting:', isConnecting);
       
+      // Disable controls when interacting with nodes
+      controlsRef.current.enabled = false;
+      
       if (isConnecting) {
         if (!connectingFrom) {
           setConnectingFrom(nodeId);
@@ -371,10 +399,15 @@ const TreeLab3D: React.FC = () => {
           setConnectingFrom(null);
           toast("Connection created!");
         }
+        // Re-enable controls after connection interaction
+        controlsRef.current.enabled = true;
       } else {
         setSelectedNode(nodeId);
         setIsDragging(true);
       }
+    } else {
+      // Re-enable controls if clicking on empty space
+      controlsRef.current.enabled = true;
     }
   }, [isConnecting, connectingFrom, nodes]);
 
@@ -404,6 +437,10 @@ const TreeLab3D: React.FC = () => {
   const handleCanvasMouseUp = useCallback(() => {
     setIsDragging(false);
     setSelectedNode(null);
+    // Re-enable controls after dragging
+    if (controlsRef.current) {
+      controlsRef.current.enabled = true;
+    }
   }, []);
 
   // Attach mouse events to canvas
@@ -486,9 +523,10 @@ const TreeLab3D: React.FC = () => {
 
   // Reset camera view
   const resetView = useCallback(() => {
-    if (cameraRef.current) {
+    if (cameraRef.current && controlsRef.current) {
       cameraRef.current.position.set(0, 5, 10);
       cameraRef.current.lookAt(0, 0, 0);
+      controlsRef.current.reset();
     }
   }, []);
 
@@ -661,18 +699,19 @@ const TreeLab3D: React.FC = () => {
       <div className="flex-1 relative">
         <div
           ref={mountRef}
-          className="w-full h-full cursor-pointer"
+          className="w-full h-full"
         />
         
         {/* Overlay Instructions */}
         <div className="absolute top-4 right-4 bg-white/90 backdrop-blur-sm rounded-lg p-4 shadow-lg max-w-xs">
           <h4 className="font-medium text-gray-900 mb-2">Controls</h4>
           <ul className="text-xs text-gray-600 space-y-1">
-            <li>• Drag nodes to reposition them</li>
+            <li>• Left click + drag: Rotate camera</li>
+            <li>• Right click + drag: Pan camera</li>
+            <li>• Mouse wheel: Zoom in/out</li>
+            <li>• Click nodes to drag/connect them</li>
             <li>• Use "Connect Nodes" mode to link nodes</li>
             <li>• Edit nodes from the sidebar</li>
-            <li>• Mouse wheel to zoom, drag to rotate view</li>
-            <li>• Each node shows its characteristics</li>
           </ul>
         </div>
       </div>
