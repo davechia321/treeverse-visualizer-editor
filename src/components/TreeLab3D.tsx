@@ -1,3 +1,4 @@
+
 import React, { useRef, useEffect, useState, useCallback } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three-stdlib';
@@ -5,7 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
-import { Trash2, RotateCcw, Edit3, Link, Unlink } from 'lucide-react';
+import { Trash2, RotateCcw, Edit3, Link, Unlink, Sparkles, Tree, Settings } from 'lucide-react';
 import { toast } from 'sonner';
 
 interface TreeNode {
@@ -26,7 +27,7 @@ interface NodeTemplate {
 }
 
 const nodeTemplates: NodeTemplate[] = [
-  { type: 'feature', label: 'Feature Node', color: '#3b82f6', description: 'Decision feature' },
+  { type: 'feature', label: 'Feature Node', color: '#6366f1', description: 'Decision feature' },
   { type: 'split', label: 'Split Node', color: '#f59e0b', description: 'Conditional split' },
   { type: 'leaf', label: 'Leaf Node', color: '#10b981', description: 'Final decision' }
 ];
@@ -125,9 +126,9 @@ const TreeLab3D: React.FC = () => {
   useEffect(() => {
     if (!mountRef.current) return;
 
-    // Scene setup
+    // Scene setup with gradient background
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0xf8fafc);
+    scene.background = new THREE.Color(0x0f172a);
     sceneRef.current = scene;
 
     // Camera setup
@@ -141,15 +142,17 @@ const TreeLab3D: React.FC = () => {
     camera.lookAt(0, 0, 0);
     cameraRef.current = camera;
 
-    // Renderer setup
-    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    // Renderer setup with better quality
+    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
     renderer.setSize(mountRef.current.clientWidth, mountRef.current.clientHeight);
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.2;
     rendererRef.current = renderer;
     mountRef.current.appendChild(renderer.domElement);
 
-    // OrbitControls setup
+    // OrbitControls setup with smoother settings
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = true;
     controls.dampingFactor = 0.05;
@@ -157,18 +160,27 @@ const TreeLab3D: React.FC = () => {
     controls.minDistance = 3;
     controls.maxDistance = 50;
     controls.maxPolarAngle = Math.PI;
+    controls.autoRotate = false;
+    controls.autoRotateSpeed = 0.5;
     controlsRef.current = controls;
 
-    // Lighting
-    const ambientLight = new THREE.AmbientLight(0x404040, 0.6);
+    // Enhanced lighting setup
+    const ambientLight = new THREE.AmbientLight(0x404040, 0.4);
     scene.add(ambientLight);
 
-    const directionalLight = new THREE.DirectionalLight(0xffffff, 0.8);
+    const directionalLight = new THREE.DirectionalLight(0xffffff, 1);
     directionalLight.position.set(10, 10, 5);
     directionalLight.castShadow = true;
     directionalLight.shadow.mapSize.width = 2048;
     directionalLight.shadow.mapSize.height = 2048;
+    directionalLight.shadow.camera.near = 0.5;
+    directionalLight.shadow.camera.far = 50;
     scene.add(directionalLight);
+
+    // Add rim lighting
+    const rimLight = new THREE.DirectionalLight(0x6366f1, 0.5);
+    rimLight.position.set(-10, 5, -5);
+    scene.add(rimLight);
 
     // Raycaster and mouse
     raycasterRef.current = new THREE.Raycaster();
@@ -177,7 +189,7 @@ const TreeLab3D: React.FC = () => {
     // Animation loop
     const animate = () => {
       requestAnimationFrame(animate);
-      controls.update(); // Update controls for damping
+      controls.update();
       renderer.render(scene, camera);
     };
     animate();
@@ -205,31 +217,41 @@ const TreeLab3D: React.FC = () => {
     };
   }, [initializeDefaultTree]);
 
-  // Create text sprite for labels with better visibility
+  // Create text sprite for labels with better styling
   const createTextSprite = useCallback((text: string, size: number = 64, isMetadata: boolean = false): THREE.Sprite => {
     const canvas = document.createElement('canvas');
     const context = canvas.getContext('2d')!;
     
-    // Adjust canvas size based on text length and type
     const textLength = text.length;
     canvas.width = Math.max(size * 4, textLength * size * 0.8);
     canvas.height = size;
     
-    // Background with better contrast for metadata
+    // Enhanced background styling
     if (isMetadata) {
-      context.fillStyle = 'rgba(0, 0, 0, 0.8)';
+      const gradient = context.createLinearGradient(0, 0, 0, canvas.height);
+      gradient.addColorStop(0, 'rgba(15, 23, 42, 0.95)');
+      gradient.addColorStop(1, 'rgba(30, 41, 59, 0.95)');
+      context.fillStyle = gradient;
       context.fillRect(0, 0, canvas.width, canvas.height);
-      context.strokeStyle = 'rgba(255, 255, 255, 0.3)';
+      
+      context.strokeStyle = 'rgba(99, 102, 241, 0.5)';
+      context.lineWidth = 2;
+      context.strokeRect(1, 1, canvas.width - 2, canvas.height - 2);
     } else {
-      context.fillStyle = 'rgba(255, 255, 255, 0.95)';
+      const gradient = context.createLinearGradient(0, 0, 0, canvas.height);
+      gradient.addColorStop(0, 'rgba(255, 255, 255, 0.98)');
+      gradient.addColorStop(1, 'rgba(248, 250, 252, 0.98)');
+      context.fillStyle = gradient;
       context.fillRect(0, 0, canvas.width, canvas.height);
-      context.strokeStyle = 'rgba(0, 0, 0, 0.2)';
+      
+      context.strokeStyle = 'rgba(99, 102, 241, 0.3)';
+      context.lineWidth = 2;
+      context.strokeRect(1, 1, canvas.width - 2, canvas.height - 2);
     }
-    context.strokeRect(0, 0, canvas.width, canvas.height);
     
-    // Text color
-    context.fillStyle = isMetadata ? '#ffffff' : '#333333';
-    context.font = `${size * 0.25}px Arial`;
+    // Enhanced text styling
+    context.fillStyle = isMetadata ? '#e2e8f0' : '#1e293b';
+    context.font = `${isMetadata ? 'normal' : 'bold'} ${size * 0.25}px 'Inter', system-ui, sans-serif`;
     context.textAlign = 'center';
     context.textBaseline = 'middle';
     context.fillText(text, canvas.width / 2, canvas.height / 2);
@@ -238,57 +260,76 @@ const TreeLab3D: React.FC = () => {
     const spriteMaterial = new THREE.SpriteMaterial({ map: texture });
     const sprite = new THREE.Sprite(spriteMaterial);
     
-    // Better scaling for metadata
     if (isMetadata) {
-      sprite.scale.set(canvas.width / 200, canvas.height / 200, 1);
+      sprite.scale.set(canvas.width / 150, canvas.height / 150, 1);
     } else {
-      sprite.scale.set(2, 0.5, 1);
+      sprite.scale.set(2.5, 0.6, 1);
     }
     
     return sprite;
   }, []);
 
-  // Create node mesh with improved metadata display
+  // Create enhanced node mesh with improved colors and effects
   const createNodeMesh = useCallback((node: TreeNode): THREE.Group => {
     const group = new THREE.Group();
     
     let geometry: THREE.BufferGeometry;
+    let color: number;
     
     switch (node.type) {
       case 'feature':
-        geometry = new THREE.SphereGeometry(0.5, 32, 32);
+        geometry = new THREE.SphereGeometry(0.6, 32, 32);
+        color = 0x6366f1; // Indigo
         break;
       case 'split':
-        geometry = new THREE.BoxGeometry(1, 1, 1);
+        geometry = new THREE.BoxGeometry(1.2, 1.2, 1.2);
+        color = 0xf59e0b; // Amber
         break;
       case 'leaf':
-        geometry = new THREE.ConeGeometry(0.5, 1, 8);
+        geometry = new THREE.ConeGeometry(0.6, 1.2, 8);
+        color = node.metadata?.class === 'Approved' ? 0x10b981 : 0xef4444; // Green for approved, red for denied
         break;
       default:
-        geometry = new THREE.SphereGeometry(0.5, 32, 32);
+        geometry = new THREE.SphereGeometry(0.6, 32, 32);
+        color = 0x6366f1;
     }
 
-    const color = node.type === 'feature' ? 0x3b82f6 : 
-                  node.type === 'split' ? 0xf59e0b : 0x10b981;
-    
+    // Enhanced materials with better lighting response
     const material = new THREE.MeshPhongMaterial({ 
       color,
       transparent: true,
-      opacity: 0.9
+      opacity: 0.9,
+      shininess: 100,
+      specular: 0x444444
     });
     
     const mesh = new THREE.Mesh(geometry, material);
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     mesh.userData = { nodeId: node.id };
+    
+    // Add glow effect for selected nodes
+    if (selectedNode === node.id) {
+      const glowGeometry = geometry.clone();
+      const glowMaterial = new THREE.MeshBasicMaterial({
+        color,
+        transparent: true,
+        opacity: 0.3,
+        side: THREE.BackSide
+      });
+      const glow = new THREE.Mesh(glowGeometry, glowMaterial);
+      glow.scale.setScalar(1.2);
+      group.add(glow);
+    }
+    
     group.add(mesh);
     
-    // Add main label
+    // Add main label with better positioning
     const labelSprite = createTextSprite(node.label);
-    labelSprite.position.set(0, 1.2, 0);
+    labelSprite.position.set(0, 1.5, 0);
     group.add(labelSprite);
     
-    // Add metadata display with improved positioning and visibility
+    // Add metadata display with improved spacing
     if (node.metadata) {
       const metadataLines: string[] = [];
       Object.entries(node.metadata).forEach(([key, value]) => {
@@ -301,7 +342,7 @@ const TreeLab3D: React.FC = () => {
       
       metadataLines.forEach((line, index) => {
         const metaSprite = createTextSprite(line, 48, true);
-        metaSprite.position.set(0, -1.5 - (index * 0.4), 0);
+        metaSprite.position.set(0, -1.8 - (index * 0.5), 0);
         group.add(metaSprite);
       });
     }
@@ -310,16 +351,23 @@ const TreeLab3D: React.FC = () => {
     group.userData = { nodeId: node.id };
     
     return group;
-  }, [createTextSprite]);
+  }, [createTextSprite, selectedNode]);
 
-  // Create connection line
+  // Create enhanced connection lines
   const createConnection = useCallback((fromNode: TreeNode, toNode: TreeNode): THREE.Line => {
-    const geometry = new THREE.BufferGeometry().setFromPoints([
+    const points = [
       new THREE.Vector3(fromNode.position.x, fromNode.position.y, fromNode.position.z),
       new THREE.Vector3(toNode.position.x, toNode.position.y, toNode.position.z)
-    ]);
+    ];
     
-    const material = new THREE.LineBasicMaterial({ color: 0x64748b, linewidth: 3 });
+    const geometry = new THREE.BufferGeometry().setFromPoints(points);
+    const material = new THREE.LineBasicMaterial({ 
+      color: 0x64748b,
+      linewidth: 4,
+      transparent: true,
+      opacity: 0.8
+    });
+    
     return new THREE.Line(geometry, material);
   }, []);
 
@@ -531,45 +579,51 @@ const TreeLab3D: React.FC = () => {
   }, []);
 
   return (
-    <div className="flex h-screen bg-gray-50">
-      {/* Left Panel - Node Templates */}
-      <div className="w-80 bg-white border-r border-gray-200 p-4 overflow-y-auto">
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-lg font-semibold text-gray-900">
+    <div className="flex h-screen bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900">
+      {/* Enhanced Left Panel */}
+      <div className="w-80 bg-white/95 backdrop-blur-sm border-r border-slate-200/20 shadow-2xl overflow-y-auto">
+        <Card className="border-0 shadow-none bg-transparent">
+          <CardHeader className="bg-gradient-to-r from-indigo-600 to-purple-600 text-white">
+            <CardTitle className="text-xl font-bold flex items-center gap-2">
+              <Tree className="w-6 h-6" />
               TreeLab 3D
             </CardTitle>
-            <p className="text-sm text-gray-600">Interactive Decision Tree Builder</p>
+            <p className="text-indigo-100 text-sm">Interactive Decision Tree Builder</p>
           </CardHeader>
-          <CardContent className="space-y-4">
+          <CardContent className="space-y-6 p-6">
             <div>
-              <h3 className="font-medium text-gray-900 mb-2">Node Templates</h3>
-              <div className="space-y-2">
+              <h3 className="font-semibold text-slate-900 mb-3 flex items-center gap-2">
+                <Sparkles className="w-4 h-4 text-indigo-600" />
+                Node Templates
+              </h3>
+              <div className="space-y-3">
                 {nodeTemplates.map((template) => (
                   <div
                     key={template.type}
-                    className="p-3 border border-gray-200 rounded-lg cursor-pointer hover:bg-gray-50 transition-colors"
+                    className="p-4 border border-slate-200 rounded-xl cursor-pointer hover:bg-gradient-to-r hover:from-indigo-50 hover:to-purple-50 hover:border-indigo-300 transition-all duration-200 transform hover:scale-105"
                     onClick={() => addNode(template)}
                   >
-                    <div className="flex items-center space-x-2">
+                    <div className="flex items-center space-x-3">
                       <div 
-                        className="w-4 h-4 rounded-full" 
+                        className="w-5 h-5 rounded-full shadow-lg" 
                         style={{ backgroundColor: template.color }}
                       />
-                      <span className="font-medium text-sm">{template.label}</span>
+                      <span className="font-medium text-slate-900">{template.label}</span>
                     </div>
-                    <p className="text-xs text-gray-500 mt-1">{template.description}</p>
+                    <p className="text-xs text-slate-500 mt-2">{template.description}</p>
                   </div>
                 ))}
               </div>
             </div>
 
             <div>
-              <h3 className="font-medium text-gray-900 mb-2">Actions</h3>
-              <div className="space-y-2">
+              <h3 className="font-semibold text-slate-900 mb-3 flex items-center gap-2">
+                <Settings className="w-4 h-4 text-indigo-600" />
+                Actions
+              </h3>
+              <div className="space-y-3">
                 <Button
                   onClick={() => {
-                    console.log('Connect button clicked, current state:', isConnecting);
                     setIsConnecting(!isConnecting);
                     setConnectingFrom(null);
                     if (!isConnecting) {
@@ -579,7 +633,11 @@ const TreeLab3D: React.FC = () => {
                     }
                   }}
                   variant={isConnecting ? "default" : "outline"}
-                  className="w-full text-sm"
+                  className={`w-full justify-start ${
+                    isConnecting 
+                      ? 'bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-700 hover:to-purple-700' 
+                      : 'border-slate-300 hover:bg-slate-50'
+                  }`}
                 >
                   <Link className="w-4 h-4 mr-2" />
                   {isConnecting ? "Cancel Connect" : "Connect Nodes"}
@@ -587,7 +645,7 @@ const TreeLab3D: React.FC = () => {
                 <Button
                   onClick={clearConnections}
                   variant="outline"
-                  className="w-full text-sm"
+                  className="w-full justify-start border-slate-300 hover:bg-slate-50"
                 >
                   <Unlink className="w-4 h-4 mr-2" />
                   Clear Connections
@@ -595,7 +653,7 @@ const TreeLab3D: React.FC = () => {
                 <Button
                   onClick={resetView}
                   variant="outline"
-                  className="w-full text-sm"
+                  className="w-full justify-start border-slate-300 hover:bg-slate-50"
                 >
                   <RotateCcw className="w-4 h-4 mr-2" />
                   Reset View
@@ -606,15 +664,16 @@ const TreeLab3D: React.FC = () => {
                     toast("Tree cleared!");
                   }}
                   variant="outline"
-                  className="w-full text-sm"
+                  className="w-full justify-start border-red-300 text-red-600 hover:bg-red-50"
                 >
+                  <Trash2 className="w-4 h-4 mr-2" />
                   Clear Tree
                 </Button>
               </div>
             </div>
 
             {isConnecting && (
-              <div className="p-3 bg-blue-50 border border-blue-200 rounded-lg">
+              <div className="p-4 bg-gradient-to-r from-blue-50 to-indigo-50 border border-blue-200 rounded-xl">
                 <p className="text-sm text-blue-800 font-medium">
                   {connectingFrom ? 
                     `Selected: ${nodes.find(n => n.id === connectingFrom)?.label}. Click another node to connect.` :
@@ -625,22 +684,26 @@ const TreeLab3D: React.FC = () => {
             )}
 
             <div>
-              <h3 className="font-medium text-gray-900 mb-2">Current Nodes</h3>
-              <div className="space-y-1 max-h-40 overflow-y-auto">
+              <h3 className="font-semibold text-slate-900 mb-3">Current Nodes</h3>
+              <div className="space-y-2 max-h-40 overflow-y-auto">
                 {nodes.map((node) => (
-                  <div key={node.id} className="flex items-center justify-between p-2 bg-gray-50 rounded text-xs">
-                    <div className="flex items-center space-x-2 flex-1 min-w-0">
-                      <Badge variant="outline" className="text-xs">
+                  <div key={node.id} className="flex items-center justify-between p-3 bg-slate-50 rounded-lg border border-slate-200">
+                    <div className="flex items-center space-x-3 flex-1 min-w-0">
+                      <Badge 
+                        variant="outline" 
+                        className="text-xs border-slate-300"
+                        style={{ borderColor: nodeTemplates.find(t => t.type === node.type)?.color }}
+                      >
                         {node.type}
                       </Badge>
-                      <span className="truncate">{node.label}</span>
+                      <span className="truncate text-sm font-medium text-slate-900">{node.label}</span>
                     </div>
                     <div className="flex space-x-1">
                       <Button
                         size="sm"
                         variant="ghost"
                         onClick={() => startEditNode(node.id)}
-                        className="h-6 w-6 p-0"
+                        className="h-7 w-7 p-0 hover:bg-slate-200"
                       >
                         <Edit3 className="w-3 h-3" />
                       </Button>
@@ -648,7 +711,7 @@ const TreeLab3D: React.FC = () => {
                         size="sm"
                         variant="ghost"
                         onClick={() => deleteNode(node.id)}
-                        className="h-6 w-6 p-0 text-red-500 hover:text-red-700"
+                        className="h-7 w-7 p-0 text-red-500 hover:text-red-700 hover:bg-red-50"
                       >
                         <Trash2 className="w-3 h-3" />
                       </Button>
@@ -661,20 +724,24 @@ const TreeLab3D: React.FC = () => {
         </Card>
 
         {editingNode && (
-          <Card className="mt-4">
-            <CardHeader>
-              <CardTitle className="text-sm">Edit Node</CardTitle>
+          <Card className="m-6 border border-slate-200 shadow-lg">
+            <CardHeader className="pb-3">
+              <CardTitle className="text-sm font-semibold text-slate-900">Edit Node</CardTitle>
             </CardHeader>
             <CardContent>
-              <div className="space-y-2">
+              <div className="space-y-3">
                 <Input
                   value={editLabel}
                   onChange={(e) => setEditLabel(e.target.value)}
                   placeholder="Node label"
-                  className="text-sm"
+                  className="border-slate-300"
                 />
                 <div className="flex space-x-2">
-                  <Button onClick={saveNodeEdit} size="sm" className="flex-1">
+                  <Button 
+                    onClick={saveNodeEdit} 
+                    size="sm" 
+                    className="flex-1 bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-700 hover:to-purple-700"
+                  >
                     Save
                   </Button>
                   <Button 
@@ -684,7 +751,7 @@ const TreeLab3D: React.FC = () => {
                     }} 
                     variant="outline" 
                     size="sm" 
-                    className="flex-1"
+                    className="flex-1 border-slate-300"
                   >
                     Cancel
                   </Button>
@@ -702,17 +769,41 @@ const TreeLab3D: React.FC = () => {
           className="w-full h-full"
         />
         
-        {/* Overlay Instructions */}
-        <div className="absolute top-4 right-4 bg-white/90 backdrop-blur-sm rounded-lg p-4 shadow-lg max-w-xs">
-          <h4 className="font-medium text-gray-900 mb-2">Controls</h4>
-          <ul className="text-xs text-gray-600 space-y-1">
-            <li>• Left click + drag: Rotate camera</li>
-            <li>• Right click + drag: Pan camera</li>
-            <li>• Mouse wheel: Zoom in/out</li>
-            <li>• Click nodes to drag/connect them</li>
-            <li>• Use "Connect Nodes" mode to link nodes</li>
-            <li>• Edit nodes from the sidebar</li>
+        {/* Enhanced Overlay Instructions */}
+        <div className="absolute top-6 right-6 bg-white/90 backdrop-blur-md rounded-xl p-6 shadow-xl max-w-sm border border-white/20">
+          <h4 className="font-semibold text-slate-900 mb-3 flex items-center gap-2">
+            <Settings className="w-4 h-4 text-indigo-600" />
+            Controls
+          </h4>
+          <ul className="text-sm text-slate-600 space-y-2">
+            <li className="flex items-start gap-2">
+              <span className="w-2 h-2 bg-indigo-500 rounded-full mt-1.5 flex-shrink-0"></span>
+              Left click + drag: Rotate camera
+            </li>
+            <li className="flex items-start gap-2">
+              <span className="w-2 h-2 bg-indigo-500 rounded-full mt-1.5 flex-shrink-0"></span>
+              Right click + drag: Pan camera
+            </li>
+            <li className="flex items-start gap-2">
+              <span className="w-2 h-2 bg-indigo-500 rounded-full mt-1.5 flex-shrink-0"></span>
+              Mouse wheel: Zoom in/out
+            </li>
+            <li className="flex items-start gap-2">
+              <span className="w-2 h-2 bg-purple-500 rounded-full mt-1.5 flex-shrink-0"></span>
+              Click nodes to drag/connect them
+            </li>
+            <li className="flex items-start gap-2">
+              <span className="w-2 h-2 bg-purple-500 rounded-full mt-1.5 flex-shrink-0"></span>
+              Use "Connect Nodes" mode to link nodes
+            </li>
           </ul>
+        </div>
+
+        {/* Performance indicator */}
+        <div className="absolute bottom-6 left-6 bg-black/20 backdrop-blur-sm rounded-lg px-3 py-2">
+          <p className="text-white/80 text-xs font-medium">
+            Nodes: {nodes.length} | Connections: {nodes.reduce((acc, node) => acc + node.children.length, 0)}
+          </p>
         </div>
       </div>
     </div>
