@@ -1,11 +1,10 @@
-
 import React, { useRef, useEffect, useState, useCallback } from 'react';
 import * as THREE from 'three';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
-import { Trash2, RotateCcw, Edit3 } from 'lucide-react';
+import { Trash2, RotateCcw, Edit3, Link } from 'lucide-react';
 import { toast } from 'sonner';
 
 interface TreeNode {
@@ -36,7 +35,6 @@ const TreeLab3D: React.FC = () => {
   const sceneRef = useRef<THREE.Scene>();
   const rendererRef = useRef<THREE.WebGLRenderer>();
   const cameraRef = useRef<THREE.PerspectiveCamera>();
-  const controlsRef = useRef<any>();
   const raycasterRef = useRef<THREE.Raycaster>();
   const mouseRef = useRef<THREE.Vector2>();
   
@@ -50,8 +48,9 @@ const TreeLab3D: React.FC = () => {
   
   const nodeRefs = useRef<Map<string, THREE.Mesh>>(new Map());
   const connectionRefs = useRef<Map<string, THREE.Line>>(new Map());
+  const labelRefs = useRef<Map<string, THREE.Sprite>>(new Map());
 
-  // Initialize default tree
+  // Initialize default tree with metadata
   const initializeDefaultTree = useCallback(() => {
     const defaultNodes: TreeNode[] = [
       {
@@ -59,7 +58,8 @@ const TreeLab3D: React.FC = () => {
         label: 'Age > 30?',
         type: 'feature',
         position: { x: 0, y: 2, z: 0 },
-        children: ['left1', 'right1']
+        children: ['left1', 'right1'],
+        metadata: { threshold: 30, gini: 0.42, samples: 1000 }
       },
       {
         id: 'left1',
@@ -67,7 +67,8 @@ const TreeLab3D: React.FC = () => {
         type: 'feature',
         position: { x: -3, y: 0, z: 0 },
         children: ['left2', 'right2'],
-        parent: 'root'
+        parent: 'root',
+        metadata: { threshold: 50000, gini: 0.35, samples: 650 }
       },
       {
         id: 'right1',
@@ -75,7 +76,8 @@ const TreeLab3D: React.FC = () => {
         type: 'feature',
         position: { x: 3, y: 0, z: 0 },
         children: ['left3', 'right3'],
-        parent: 'root'
+        parent: 'root',
+        metadata: { threshold: 5, gini: 0.28, samples: 350 }
       },
       {
         id: 'left2',
@@ -83,7 +85,8 @@ const TreeLab3D: React.FC = () => {
         type: 'leaf',
         position: { x: -4.5, y: -2, z: 0 },
         children: [],
-        parent: 'left1'
+        parent: 'left1',
+        metadata: { class: 'Approved', confidence: 0.85, samples: 400 }
       },
       {
         id: 'right2',
@@ -91,7 +94,8 @@ const TreeLab3D: React.FC = () => {
         type: 'leaf',
         position: { x: -1.5, y: -2, z: 0 },
         children: [],
-        parent: 'left1'
+        parent: 'left1',
+        metadata: { class: 'Denied', confidence: 0.72, samples: 250 }
       },
       {
         id: 'left3',
@@ -99,7 +103,8 @@ const TreeLab3D: React.FC = () => {
         type: 'leaf',
         position: { x: 1.5, y: -2, z: 0 },
         children: [],
-        parent: 'right1'
+        parent: 'right1',
+        metadata: { class: 'Approved', confidence: 0.91, samples: 200 }
       },
       {
         id: 'right3',
@@ -107,7 +112,8 @@ const TreeLab3D: React.FC = () => {
         type: 'leaf',
         position: { x: 4.5, y: -2, z: 0 },
         children: [],
-        parent: 'right1'
+        parent: 'right1',
+        metadata: { class: 'Denied', confidence: 0.68, samples: 150 }
       }
     ];
     setNodes(defaultNodes);
@@ -151,15 +157,6 @@ const TreeLab3D: React.FC = () => {
     directionalLight.shadow.mapSize.height = 2048;
     scene.add(directionalLight);
 
-    // OrbitControls (we'll add this manually)
-    const controls = {
-      enabled: true,
-      target: new THREE.Vector3(0, 0, 0),
-      enableDamping: true,
-      dampingFactor: 0.05
-    };
-    controlsRef.current = controls;
-
     // Raycaster and mouse
     raycasterRef.current = new THREE.Raycaster();
     mouseRef.current = new THREE.Vector2();
@@ -183,8 +180,36 @@ const TreeLab3D: React.FC = () => {
     };
   }, [initializeDefaultTree]);
 
-  // Create node mesh
-  const createNodeMesh = useCallback((node: TreeNode): THREE.Mesh => {
+  // Create text sprite for labels
+  const createTextSprite = useCallback((text: string, size: number = 64): THREE.Sprite => {
+    const canvas = document.createElement('canvas');
+    const context = canvas.getContext('2d')!;
+    canvas.width = size * 4;
+    canvas.height = size;
+    
+    context.fillStyle = 'rgba(255, 255, 255, 0.9)';
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    context.strokeStyle = 'rgba(0, 0, 0, 0.2)';
+    context.strokeRect(0, 0, canvas.width, canvas.height);
+    
+    context.fillStyle = '#333333';
+    context.font = `${size * 0.2}px Arial`;
+    context.textAlign = 'center';
+    context.textBaseline = 'middle';
+    context.fillText(text, canvas.width / 2, canvas.height / 2);
+    
+    const texture = new THREE.CanvasTexture(canvas);
+    const spriteMaterial = new THREE.SpriteMaterial({ map: texture });
+    const sprite = new THREE.Sprite(spriteMaterial);
+    sprite.scale.set(2, 0.5, 1);
+    
+    return sprite;
+  }, []);
+
+  // Create node mesh with metadata display
+  const createNodeMesh = useCallback((node: TreeNode): THREE.Group => {
+    const group = new THREE.Group();
+    
     let geometry: THREE.BufferGeometry;
     
     switch (node.type) {
@@ -211,13 +236,40 @@ const TreeLab3D: React.FC = () => {
     });
     
     const mesh = new THREE.Mesh(geometry, material);
-    mesh.position.set(node.position.x, node.position.y, node.position.z);
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     mesh.userData = { nodeId: node.id };
+    group.add(mesh);
     
-    return mesh;
-  }, []);
+    // Add label
+    const labelSprite = createTextSprite(node.label);
+    labelSprite.position.set(0, 1, 0);
+    group.add(labelSprite);
+    
+    // Add metadata display
+    if (node.metadata) {
+      const metadataLines: string[] = [];
+      Object.entries(node.metadata).forEach(([key, value]) => {
+        if (typeof value === 'number') {
+          metadataLines.push(`${key}: ${value.toFixed(2)}`);
+        } else {
+          metadataLines.push(`${key}: ${value}`);
+        }
+      });
+      
+      metadataLines.forEach((line, index) => {
+        const metaSprite = createTextSprite(line, 48);
+        metaSprite.position.set(0, -1.2 - (index * 0.3), 0);
+        metaSprite.scale.set(1.5, 0.3, 1);
+        group.add(metaSprite);
+      });
+    }
+    
+    group.position.set(node.position.x, node.position.y, node.position.z);
+    group.userData = { nodeId: node.id };
+    
+    return group;
+  }, [createTextSprite]);
 
   // Create connection line
   const createConnection = useCallback((fromNode: TreeNode, toNode: TreeNode): THREE.Line => {
@@ -242,9 +294,9 @@ const TreeLab3D: React.FC = () => {
 
     // Add nodes
     nodes.forEach(node => {
-      const mesh = createNodeMesh(node);
-      sceneRef.current!.add(mesh);
-      nodeRefs.current.set(node.id, mesh);
+      const group = createNodeMesh(node);
+      sceneRef.current!.add(group);
+      nodeRefs.current.set(node.id, group as any);
     });
 
     // Add connections
@@ -260,22 +312,37 @@ const TreeLab3D: React.FC = () => {
     });
   }, [nodes, createNodeMesh, createConnection]);
 
-  // Handle mouse events
-  const handleMouseDown = useCallback((event: React.MouseEvent) => {
-    if (!cameraRef.current || !raycasterRef.current || !mouseRef.current) return;
+  // Handle mouse events with improved raycasting
+  const handleCanvasMouseDown = useCallback((event: MouseEvent) => {
+    if (!cameraRef.current || !raycasterRef.current || !mouseRef.current || !rendererRef.current) return;
 
-    const rect = (event.target as HTMLElement).getBoundingClientRect();
+    const rect = rendererRef.current.domElement.getBoundingClientRect();
     mouseRef.current.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
     mouseRef.current.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
 
     raycasterRef.current.setFromCamera(mouseRef.current, cameraRef.current);
-    const intersects = raycasterRef.current.intersectObjects(Array.from(nodeRefs.current.values()));
+    
+    // Get all meshes from node groups
+    const meshes: THREE.Object3D[] = [];
+    nodeRefs.current.forEach(group => {
+      group.children.forEach(child => {
+        if (child instanceof THREE.Mesh) {
+          meshes.push(child);
+        }
+      });
+    });
+    
+    const intersects = raycasterRef.current.intersectObjects(meshes);
 
     if (intersects.length > 0) {
       const nodeId = intersects[0].object.userData.nodeId;
+      console.log('Node clicked:', nodeId, 'isConnecting:', isConnecting);
       
       if (isConnecting) {
-        if (connectingFrom && connectingFrom !== nodeId) {
+        if (!connectingFrom) {
+          setConnectingFrom(nodeId);
+          toast(`Selected ${nodes.find(n => n.id === nodeId)?.label}. Click another node to connect.`);
+        } else if (connectingFrom !== nodeId) {
           // Create connection
           setNodes(prev => prev.map(node => 
             node.id === connectingFrom 
@@ -293,12 +360,12 @@ const TreeLab3D: React.FC = () => {
         setIsDragging(true);
       }
     }
-  }, [isConnecting, connectingFrom]);
+  }, [isConnecting, connectingFrom, nodes]);
 
-  const handleMouseMove = useCallback((event: React.MouseEvent) => {
-    if (!isDragging || !selectedNode || !cameraRef.current || !raycasterRef.current || !mouseRef.current) return;
+  const handleCanvasMouseMove = useCallback((event: MouseEvent) => {
+    if (!isDragging || !selectedNode || !cameraRef.current || !raycasterRef.current || !mouseRef.current || !rendererRef.current) return;
 
-    const rect = (event.target as HTMLElement).getBoundingClientRect();
+    const rect = rendererRef.current.domElement.getBoundingClientRect();
     mouseRef.current.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
     mouseRef.current.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
 
@@ -318,10 +385,26 @@ const TreeLab3D: React.FC = () => {
     }
   }, [isDragging, selectedNode]);
 
-  const handleMouseUp = useCallback(() => {
+  const handleCanvasMouseUp = useCallback(() => {
     setIsDragging(false);
     setSelectedNode(null);
   }, []);
+
+  // Attach mouse events to canvas
+  useEffect(() => {
+    const canvas = rendererRef.current?.domElement;
+    if (!canvas) return;
+
+    canvas.addEventListener('mousedown', handleCanvasMouseDown);
+    canvas.addEventListener('mousemove', handleCanvasMouseMove);
+    canvas.addEventListener('mouseup', handleCanvasMouseUp);
+
+    return () => {
+      canvas.removeEventListener('mousedown', handleCanvasMouseDown);
+      canvas.removeEventListener('mousemove', handleCanvasMouseMove);
+      canvas.removeEventListener('mouseup', handleCanvasMouseUp);
+    };
+  }, [handleCanvasMouseDown, handleCanvasMouseMove, handleCanvasMouseUp]);
 
   // Add new node from template
   const addNode = useCallback((template: NodeTemplate) => {
@@ -330,7 +413,12 @@ const TreeLab3D: React.FC = () => {
       label: template.label,
       type: template.type,
       position: { x: Math.random() * 4 - 2, y: Math.random() * 4 - 2, z: 0 },
-      children: []
+      children: [],
+      metadata: template.type === 'feature' 
+        ? { threshold: Math.floor(Math.random() * 100), gini: Math.random().toFixed(2), samples: Math.floor(Math.random() * 500) + 100 }
+        : template.type === 'leaf'
+        ? { class: 'New', confidence: Math.random().toFixed(2), samples: Math.floor(Math.random() * 200) + 50 }
+        : { condition: 'New Split', samples: Math.floor(Math.random() * 300) + 75 }
     };
     setNodes(prev => [...prev, newNode]);
     toast(`${template.label} added!`);
@@ -417,12 +505,19 @@ const TreeLab3D: React.FC = () => {
               <div className="space-y-2">
                 <Button
                   onClick={() => {
+                    console.log('Connect button clicked, current state:', isConnecting);
                     setIsConnecting(!isConnecting);
                     setConnectingFrom(null);
+                    if (!isConnecting) {
+                      toast("Connection mode activated! Click two nodes to connect them.");
+                    } else {
+                      toast("Connection mode deactivated.");
+                    }
                   }}
                   variant={isConnecting ? "default" : "outline"}
                   className="w-full text-sm"
                 >
+                  <Link className="w-4 h-4 mr-2" />
                   {isConnecting ? "Cancel Connect" : "Connect Nodes"}
                 </Button>
                 <Button
@@ -448,8 +543,11 @@ const TreeLab3D: React.FC = () => {
 
             {isConnecting && (
               <div className="p-3 bg-blue-50 border border-blue-200 rounded-lg">
-                <p className="text-sm text-blue-800">
-                  Click a node to start connection, then click another to connect them.
+                <p className="text-sm text-blue-800 font-medium">
+                  {connectingFrom ? 
+                    `Selected: ${nodes.find(n => n.id === connectingFrom)?.label}. Click another node to connect.` :
+                    "Click a node to start connection, then click another to connect them."
+                  }
                 </p>
               </div>
             )}
@@ -530,9 +628,6 @@ const TreeLab3D: React.FC = () => {
         <div
           ref={mountRef}
           className="w-full h-full cursor-pointer"
-          onMouseDown={handleMouseDown}
-          onMouseMove={handleMouseMove}
-          onMouseUp={handleMouseUp}
         />
         
         {/* Overlay Instructions */}
@@ -541,8 +636,9 @@ const TreeLab3D: React.FC = () => {
           <ul className="text-xs text-gray-600 space-y-1">
             <li>• Drag nodes to reposition them</li>
             <li>• Use "Connect Nodes" mode to link nodes</li>
-            <li>• Right-click nodes to edit or delete</li>
+            <li>• Edit nodes from the sidebar</li>
             <li>• Mouse wheel to zoom, drag to rotate view</li>
+            <li>• Each node shows its characteristics</li>
           </ul>
         </div>
       </div>
