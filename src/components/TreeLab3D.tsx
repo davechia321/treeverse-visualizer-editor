@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
-import { Trash2, RotateCcw, Edit3, Link } from 'lucide-react';
+import { Trash2, RotateCcw, Edit3, Link, Unlink } from 'lucide-react';
 import { toast } from 'sonner';
 
 interface TreeNode {
@@ -180,20 +180,31 @@ const TreeLab3D: React.FC = () => {
     };
   }, [initializeDefaultTree]);
 
-  // Create text sprite for labels
-  const createTextSprite = useCallback((text: string, size: number = 64): THREE.Sprite => {
+  // Create text sprite for labels with better visibility
+  const createTextSprite = useCallback((text: string, size: number = 64, isMetadata: boolean = false): THREE.Sprite => {
     const canvas = document.createElement('canvas');
     const context = canvas.getContext('2d')!;
-    canvas.width = size * 4;
+    
+    // Adjust canvas size based on text length and type
+    const textLength = text.length;
+    canvas.width = Math.max(size * 4, textLength * size * 0.8);
     canvas.height = size;
     
-    context.fillStyle = 'rgba(255, 255, 255, 0.9)';
-    context.fillRect(0, 0, canvas.width, canvas.height);
-    context.strokeStyle = 'rgba(0, 0, 0, 0.2)';
+    // Background with better contrast for metadata
+    if (isMetadata) {
+      context.fillStyle = 'rgba(0, 0, 0, 0.8)';
+      context.fillRect(0, 0, canvas.width, canvas.height);
+      context.strokeStyle = 'rgba(255, 255, 255, 0.3)';
+    } else {
+      context.fillStyle = 'rgba(255, 255, 255, 0.95)';
+      context.fillRect(0, 0, canvas.width, canvas.height);
+      context.strokeStyle = 'rgba(0, 0, 0, 0.2)';
+    }
     context.strokeRect(0, 0, canvas.width, canvas.height);
     
-    context.fillStyle = '#333333';
-    context.font = `${size * 0.2}px Arial`;
+    // Text color
+    context.fillStyle = isMetadata ? '#ffffff' : '#333333';
+    context.font = `${size * 0.25}px Arial`;
     context.textAlign = 'center';
     context.textBaseline = 'middle';
     context.fillText(text, canvas.width / 2, canvas.height / 2);
@@ -201,12 +212,18 @@ const TreeLab3D: React.FC = () => {
     const texture = new THREE.CanvasTexture(canvas);
     const spriteMaterial = new THREE.SpriteMaterial({ map: texture });
     const sprite = new THREE.Sprite(spriteMaterial);
-    sprite.scale.set(2, 0.5, 1);
+    
+    // Better scaling for metadata
+    if (isMetadata) {
+      sprite.scale.set(canvas.width / 200, canvas.height / 200, 1);
+    } else {
+      sprite.scale.set(2, 0.5, 1);
+    }
     
     return sprite;
   }, []);
 
-  // Create node mesh with metadata display
+  // Create node mesh with improved metadata display
   const createNodeMesh = useCallback((node: TreeNode): THREE.Group => {
     const group = new THREE.Group();
     
@@ -241,12 +258,12 @@ const TreeLab3D: React.FC = () => {
     mesh.userData = { nodeId: node.id };
     group.add(mesh);
     
-    // Add label
+    // Add main label
     const labelSprite = createTextSprite(node.label);
-    labelSprite.position.set(0, 1, 0);
+    labelSprite.position.set(0, 1.2, 0);
     group.add(labelSprite);
     
-    // Add metadata display
+    // Add metadata display with improved positioning and visibility
     if (node.metadata) {
       const metadataLines: string[] = [];
       Object.entries(node.metadata).forEach(([key, value]) => {
@@ -258,9 +275,8 @@ const TreeLab3D: React.FC = () => {
       });
       
       metadataLines.forEach((line, index) => {
-        const metaSprite = createTextSprite(line, 48);
-        metaSprite.position.set(0, -1.2 - (index * 0.3), 0);
-        metaSprite.scale.set(1.5, 0.3, 1);
+        const metaSprite = createTextSprite(line, 48, true);
+        metaSprite.position.set(0, -1.5 - (index * 0.4), 0);
         group.add(metaSprite);
       });
     }
@@ -458,6 +474,16 @@ const TreeLab3D: React.FC = () => {
     }
   }, [editingNode, editLabel]);
 
+  // Clear all connections
+  const clearConnections = useCallback(() => {
+    setNodes(prev => prev.map(node => ({
+      ...node,
+      children: [],
+      parent: undefined
+    })));
+    toast("All connections cleared!");
+  }, []);
+
   // Reset camera view
   const resetView = useCallback(() => {
     if (cameraRef.current) {
@@ -519,6 +545,14 @@ const TreeLab3D: React.FC = () => {
                 >
                   <Link className="w-4 h-4 mr-2" />
                   {isConnecting ? "Cancel Connect" : "Connect Nodes"}
+                </Button>
+                <Button
+                  onClick={clearConnections}
+                  variant="outline"
+                  className="w-full text-sm"
+                >
+                  <Unlink className="w-4 h-4 mr-2" />
+                  Clear Connections
                 </Button>
                 <Button
                   onClick={resetView}
