@@ -1,4 +1,3 @@
-
 import React, { useRef, useEffect, useState, useCallback } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three-stdlib';
@@ -53,70 +52,70 @@ const TreeLab3D: React.FC = () => {
   const connectionRefs = useRef<Map<string, THREE.Line>>(new Map());
   const labelRefs = useRef<Map<string, THREE.Sprite>>(new Map());
 
-  // Initialize default tree with metadata
+  // Initialize default tree with better spacing and unique names
   const initializeDefaultTree = useCallback(() => {
     const defaultNodes: TreeNode[] = [
       {
         id: 'root',
-        label: 'Age > 30?',
+        label: 'Customer Age ≥ 35?',
         type: 'feature',
-        position: { x: 0, y: 2, z: 0 },
-        children: ['left1', 'right1'],
-        metadata: { threshold: 30, gini: 0.42, samples: 1000 }
+        position: { x: 0, y: 4, z: 0 },
+        children: ['node_young', 'node_mature'],
+        metadata: { threshold: 35, gini: 0.45, samples: 1200 }
       },
       {
-        id: 'left1',
-        label: 'Income > 50k?',
+        id: 'node_young',
+        label: 'Annual Income ≥ $60k?',
         type: 'feature',
-        position: { x: -3, y: 0, z: 0 },
-        children: ['left2', 'right2'],
+        position: { x: -5, y: 1.5, z: 0 },
+        children: ['young_low_income', 'young_high_income'],
         parent: 'root',
-        metadata: { threshold: 50000, gini: 0.35, samples: 650 }
+        metadata: { threshold: 60000, gini: 0.38, samples: 720 }
       },
       {
-        id: 'right1',
-        label: 'Experience > 5?',
+        id: 'node_mature',
+        label: 'Credit Score ≥ 700?',
         type: 'feature',
-        position: { x: 3, y: 0, z: 0 },
-        children: ['left3', 'right3'],
+        position: { x: 5, y: 1.5, z: 0 },
+        children: ['mature_poor_credit', 'mature_good_credit'],
         parent: 'root',
-        metadata: { threshold: 5, gini: 0.28, samples: 350 }
+        metadata: { threshold: 700, gini: 0.32, samples: 480 }
       },
       {
-        id: 'left2',
-        label: 'Approved',
+        id: 'young_low_income',
+        label: 'REJECT',
         type: 'leaf',
-        position: { x: -4.5, y: -2, z: 0 },
+        position: { x: -7.5, y: -1.5, z: 0 },
         children: [],
-        parent: 'left1',
-        metadata: { class: 'Approved', confidence: 0.85, samples: 400 }
+        parent: 'node_young',
+        metadata: { class: 'Rejected', confidence: 0.82, samples: 450 }
       },
       {
-        id: 'right2',
-        label: 'Denied',
+        id: 'young_high_income',
+        label: 'APPROVE',
         type: 'leaf',
-        position: { x: -1.5, y: -2, z: 0 },
+        position: { x: -2.5, y: -1.5, z: 0 },
         children: [],
-        parent: 'left1',
-        metadata: { class: 'Denied', confidence: 0.72, samples: 250 }
+        parent: 'node_young',
+        metadata: { class: 'Approved', confidence: 0.89, samples: 270 }
       },
       {
-        id: 'left3',
-        label: 'Approved',
+        id: 'mature_poor_credit',
+        label: 'REJECT',
         type: 'leaf',
-        position: { x: 1.5, y: -2, z: 0 },
+        position: { x: 2.5, y: -1.5, z: 0 },
         children: [],
-        parent: 'right1',
-        metadata: { class: 'Approved', confidence: 0.91, samples: 200 }
+        parent: 'node_mature',
+        metadata: { class: 'Rejected', confidence: 0.75, samples: 180 }
       },
       {
-        id: 'right3',
-        label: 'Denied',
+        id: 'mature_good_credit',
+        label: 'APPROVE',
         type: 'leaf',
-        position: { x: 4.5, y: -2, z: 0 },
+        position: { x: 7.5, y: -1.5, z: 0 },
         children: [],
-        parent: 'right1',
-        metadata: { class: 'Denied', confidence: 0.68, samples: 150 }
+        parent: 'node_mature',
+        metadata: { class: 'Approved', confidence: 0.93, samples: 300 }
       }
     ];
     setNodes(defaultNodes);
@@ -507,23 +506,38 @@ const TreeLab3D: React.FC = () => {
     };
   }, [handleCanvasMouseDown, handleCanvasMouseMove, handleCanvasMouseUp]);
 
-  // Add new node from template
+  // Add new node from template with better positioning
   const addNode = useCallback((template: NodeTemplate) => {
     const newNode: TreeNode = {
       id: `node_${Date.now()}`,
-      label: template.label,
+      label: `${template.label} ${nodes.length + 1}`,
       type: template.type,
-      position: { x: Math.random() * 4 - 2, y: Math.random() * 4 - 2, z: 0 },
+      position: { 
+        x: (Math.random() - 0.5) * 8, 
+        y: (Math.random() - 0.5) * 6, 
+        z: (Math.random() - 0.5) * 2 
+      },
       children: [],
       metadata: template.type === 'feature' 
-        ? { threshold: Math.floor(Math.random() * 100), gini: Math.random().toFixed(2), samples: Math.floor(Math.random() * 500) + 100 }
+        ? { 
+            threshold: Math.floor(Math.random() * 100) + 10, 
+            gini: (Math.random() * 0.5).toFixed(3), 
+            samples: Math.floor(Math.random() * 400) + 100 
+          }
         : template.type === 'leaf'
-        ? { class: 'New', confidence: Math.random().toFixed(2), samples: Math.floor(Math.random() * 200) + 50 }
-        : { condition: 'New Split', samples: Math.floor(Math.random() * 300) + 75 }
+        ? { 
+            class: Math.random() > 0.5 ? 'Approved' : 'Rejected', 
+            confidence: (0.6 + Math.random() * 0.4).toFixed(3), 
+            samples: Math.floor(Math.random() * 150) + 50 
+          }
+        : { 
+            condition: `Condition ${nodes.length + 1}`, 
+            samples: Math.floor(Math.random() * 250) + 75 
+          }
     };
     setNodes(prev => [...prev, newNode]);
     toast(`${template.label} added!`);
-  }, []);
+  }, [nodes]);
 
   // Delete node
   const deleteNode = useCallback((nodeId: string) => {
