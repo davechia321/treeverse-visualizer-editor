@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
-import { Trash2, RotateCcw, Edit3, Link, Unlink, Sparkles, Tree, Settings } from 'lucide-react';
+import { Trash2, RotateCcw, Edit3, Link, Unlink, Sparkles, Trees, Settings } from 'lucide-react';
 import { toast } from 'sonner';
 
 interface TreeNode {
@@ -585,7 +585,7 @@ const TreeLab3D: React.FC = () => {
         <Card className="border-0 shadow-none bg-transparent">
           <CardHeader className="bg-gradient-to-r from-indigo-600 to-purple-600 text-white">
             <CardTitle className="text-xl font-bold flex items-center gap-2">
-              <Tree className="w-6 h-6" />
+              <Trees className="w-6 h-6" />
               TreeLab 3D
             </CardTitle>
             <p className="text-indigo-100 text-sm">Interactive Decision Tree Builder</p>
